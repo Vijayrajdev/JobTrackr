@@ -23,6 +23,9 @@ The default resume is attached to new applications automatically. Recruiter emai
 ## Find applications
 `#jobs?q=<text>&status=<Status>&priority=<High|Medium|Low>&missing=<resume|link|salary|recruiter>`
 
+## Admin: one user at a time
+When signed in as the admin, the whole app (Home, Applications, Pipeline, Insights, Export) can be limited to one user's applications: use the "Filter by user" control (header on desktop, row under the header on mobile, key `u`), or add `owner=<email>` (or `owner=me`) to the `#jobs` URL, e.g. `#jobs?owner=priya%40example.com`. `owner=` with no value shows all users again.
+
 ## Open one application
 `#job/<id>`. In the detail view:
 - Status chips (radio buttons labelled with each status) change the status immediately.

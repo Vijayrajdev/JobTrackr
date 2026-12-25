@@ -175,6 +175,9 @@
         <header class="topbar sticky top-0 z-30 border-b border-line/60">
           <div class="h-14 md:h-16 px-4 md:px-8 flex items-center gap-2">
             <h1 id="viewTitle" class="text-lg md:text-xl font-extrabold tracking-tight flex-1 truncate">Home</h1>
+            <button id="ownerBtn" class="hidden pill !py-1.5 bg-primary-500/10 text-accent md:max-w-xs" data-action="pick-owner" aria-label="Filter by user" title="Filter by user">
+              <i class="fas fa-users"></i><span class="ownerLabel truncate">All users</span><i class="fas fa-chevron-down text-[9px]"></i>
+            </button>
             <span id="offlinePill" class="hidden pill bg-slate-500/15 text-muted" role="status"><i class="fas fa-cloud-arrow-down"></i>Offline</span>
             <span id="modeBadge" class="hidden pill bg-amber-500/15 text-amber-700 dark:text-amber-300"><i class="fas fa-mobile-screen"></i>Local</span>
             <button class="icon-btn" data-action="open-search" aria-label="Search"><i class="fas fa-magnifying-glass"></i></button>
@@ -184,12 +187,17 @@
             </button>
             <button class="md:hidden avatar-slot w-9 h-9 rounded-full bg-solid text-white flex items-center justify-center font-bold overflow-hidden ml-1" data-view="settings" aria-label="Settings">U</button>
           </div>
+          <div id="ownerStrip" class="hidden px-4 pb-2">
+            <button class="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-primary-500/10 text-accent text-sm font-semibold" data-action="pick-owner" aria-label="Filter by user">
+              <i class="fas fa-users"></i><span class="text-muted font-medium">Viewing</span><span class="ownerLabel truncate flex-1 text-left">All users</span><i class="fas fa-chevron-down text-xs"></i>
+            </button>
+          </div>
         </header>
 
         <main id="main" class="main-scroll flex-1 px-4 md:px-8 pt-4 md:pt-6 w-full max-w-6xl mx-auto">
           <section id="view-home" class="view"></section>
           <section id="view-jobs" class="view hidden">
-            <div class="sticky top-14 md:top-16 z-20 -mx-4 px-4 md:-mx-8 md:px-8 pt-1 pb-3 bg-bg/90 backdrop-blur">
+            <div class="sticky top-[var(--header-h,56px)] z-20 -mx-4 px-4 md:-mx-8 md:px-8 pt-1 pb-3 bg-bg/90 backdrop-blur">
               <div class="flex gap-2">
                 <div class="relative flex-1">
                   <i class="fas fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-muted text-sm"></i>

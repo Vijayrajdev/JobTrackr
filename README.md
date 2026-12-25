@@ -143,6 +143,7 @@ JobTrackr is built so that browser-based agents such as Meta's **Muse** can use 
 | --- | --- |
 | Add an application | `#new?company=Acme&role=Data%20Engineer&link=…&salary=24%20LPA&city=Bengaluru&worktype=Hybrid&status=Applied` |
 | Search and filter | `#jobs?q=google&status=Interview&missing=resume` |
+| One user's applications (admin) | `#jobs?owner=<email>` or `#jobs?owner=me` |
 | Open one application | `#job/<id>` |
 | Go to a screen | `#home`, `#jobs`, `#board`, `#insights`, `#settings` |
 
@@ -174,6 +175,7 @@ Headers are matched case-insensitively; common synonyms are accepted (for exampl
 | `/` | Search |
 | `s` | Toggle selection mode (Applications) |
 | `g` then `h` / `j` / `p` / `i` / `s` | Go to Home, Jobs, Pipeline, Insights or Settings |
+| `u` | Filter by user (admin) |
 | `?` | Shortcuts and agent links |
 | `Esc` | Close the open panel |
 
@@ -208,6 +210,16 @@ All data lives under `job_applications/{appId}/`:
 | `users/{uid}` | Settings: `defaultResumeId`, activity log | Readable only by that user |
 
 Resumes are stored once and referenced by ID, so attaching a resume to hundreds of applications costs one small field per application instead of a copy of the PDF in every record.
+
+## Admin view
+
+The account set in `CONFIG.adminEmail` can see every user's applications. To make that manageable, a **Filter by user** control limits the whole app (Home, Applications, Pipeline, Insights and Export) to one person:
+
+- It's in the header on desktop and in its own row under the header on mobile; on desktop you can also press `u`.
+- Each user is listed with their total, active, interviewing and offer counts and when they were last active. With more than six users, a search box appears.
+- From any application, *Show only this user* filters to its owner in one tap.
+- Deep link: `#jobs?owner=<email>` or `#jobs?owner=me`.
+- The choice is remembered on that device. Bulk actions only ever change the admin's own applications.
 
 ## Security and privacy
 

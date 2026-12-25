@@ -355,6 +355,8 @@ function createLocalBackend() {
   const user = { uid: "local", displayName: store.get("jt_local_name", ""), email: "Saved on this device", photoURL: null };
   return {
     kind: "local",
+    // Dev aid: localStorage.jt_dev_admin = "1" previews the admin UI in local mode
+    adminEmail: store.get("jt_dev_admin") === "1" ? user.email : undefined,
     onAuth: (cb) => setTimeout(() => cb(user)),
     subscribe(_u, _a, cb) {
       jobsL.add(cb);
@@ -421,7 +423,9 @@ const freshFilter = () => ({ text: "", status: "All", priority: "All", mode: "Al
 const state = {
   user: null,
   isAdmin: false,
-  jobs: [],
+  jobs: [], // what the UI shows (admin: scoped to the selected user)
+  allJobs: [], // everything the subscription returned
+  owner: store.get("jt_owner", ""), // admin user filter: "" = all users, "__me" = me, else owner email/id
   resumes: [],
   settings: {},
   loaded: false,
@@ -438,6 +442,84 @@ const state = {
   pdf: null,
 };
 const jobById = (id) => state.jobs.find((j) => j.id === id);
+
+// ---- Admin: filter the whole app to one user ---------------------------
+const ownerKey = (j) => j.ownerEmail || j.ownerId || "unknown";
+const ownerLabel = (key) => (key === "__me" ? "Me" : key === "unknown" ? "Unknown user" : key);
+function applyOwnerScope() {
+  const o = state.isAdmin ? state.owner : "";
+  state.jobs = !o ? state.allJobs : state.allJobs.filter((j) => (o === "__me" ? j.ownerId === state.user.uid : ownerKey(j) === o));
+}
+/** Users present in the data, with counts, busiest first. */
+function ownerList() {
+  const map = new Map();
+  for (const j of state.allJobs) {
+    const k = j.ownerId === state.user.uid ? "__me" : ownerKey(j);
+    const e = map.get(k) || { key: k, total: 0, active: 0, interviews: 0, offers: 0, last: null };
+    e.total++;
+    if (!CLOSED.includes(j.status) && j.status !== "Wishlist") e.active++;
+    if (["Interview", "Negotiation"].includes(j.status)) e.interviews++;
+    if (j.status === "Offer") e.offers++;
+    const a = lastActivity(j);
+    if (a && (!e.last || a > e.last)) e.last = a;
+    map.set(k, e);
+  }
+  return [...map.values()].sort((a, b) => (b.key === "__me") - (a.key === "__me") || b.total - a.total || a.key.localeCompare(b.key));
+}
+function setOwner(key, { silent = false } = {}) {
+  state.owner = key || "";
+  store.set("jt_owner", state.owner);
+  if (state.select.on) state.select = { on: false, ids: new Set() };
+  applyOwnerScope();
+  updateOwnerBtn();
+  renderAll();
+  if (!silent) toast(state.owner ? `Showing ${ownerLabel(state.owner)} · ${plural(state.jobs.length, "application")}` : "Showing all users", { type: "info" });
+}
+function updateOwnerBtn() {
+  const btn = $("#ownerBtn");
+  // Desktop: pill in the header row. Mobile: its own row under the header, so the page title keeps its space.
+  btn.classList.toggle("md:inline-flex", state.isAdmin);
+  $("#ownerStrip").classList.toggle("hidden", !state.isAdmin);
+  $("#ownerStrip").classList.toggle("md:hidden", state.isAdmin);
+  const label = state.owner ? ownerLabel(state.owner) : "All users";
+  $$(".ownerLabel").forEach((el) => (el.textContent = label));
+  $$('[data-action="pick-owner"]').forEach((b) => b.setAttribute("aria-label", `Filter by user: ${label}`));
+}
+function openOwnerSheet() {
+  const users = ownerList();
+  const row = (u) => {
+    const on = state.owner === u.key;
+    const name = ownerLabel(u.key);
+    return `<button class="owner-row w-full flex items-center gap-3 p-3 rounded-2xl border text-left ${on ? "border-primary-500 bg-primary-500/5" : "border-line hover:bg-surface2"}"
+        data-owner="${esc(u.key)}" role="radio" aria-checked="${on}" data-search="${esc(name.toLowerCase())}">
+      <span class="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center font-extrabold text-sm ${u.key === "__me" ? "bg-solid text-white" : AVATAR_TINTS[hashIdx(u.key, AVATAR_TINTS.length)]}">${esc(u.key === "__me" ? initials(state.user.displayName || state.user.email) : initials(name.split("@")[0].replace(/[._-]+/g, " ")))}</span>
+      <span class="flex-1 min-w-0">
+        <span class="block text-sm font-bold truncate">${esc(name)}${u.key === "__me" ? ` <span class="text-muted font-medium">(${esc(state.user.email || "")})</span>` : ""}</span>
+        <span class="block text-xs text-muted">${plural(u.total, "application")} · ${u.active} active${u.interviews ? ` · ${u.interviews} interviewing` : ""}${u.offers ? ` · ${plural(u.offers, "offer")}` : ""}${u.last ? ` · active ${esc(relDay(u.last))}` : ""}</span>
+      </span>
+      ${on ? `<i class="fas fa-check text-accent"></i>` : ""}
+    </button>`;
+  };
+  openGeneric(
+    `<div class="px-5 pt-2 pb-5">
+      ${sheetHeader("Filter by user", `${plural(users.length, "user")} · ${plural(state.allJobs.length, "application")} in total`)}
+      ${users.length > 6 ? `<input id="ownerSearch" type="search" class="field mb-3" placeholder="Search by email…" aria-label="Search users" autocomplete="off">` : ""}
+      <div class="space-y-2" role="radiogroup" aria-label="Users">
+        <button class="owner-row w-full flex items-center gap-3 p-3 rounded-2xl border text-left ${!state.owner ? "border-primary-500 bg-primary-500/5" : "border-line hover:bg-surface2"}" data-owner="" role="radio" aria-checked="${!state.owner}" data-search="all users">
+          <span class="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center bg-surface2 text-accent"><i class="fas fa-users"></i></span>
+          <span class="flex-1 min-w-0"><span class="block text-sm font-bold">All users</span><span class="block text-xs text-muted">${plural(state.allJobs.length, "application")}</span></span>
+          ${!state.owner ? `<i class="fas fa-check text-accent"></i>` : ""}
+        </button>
+        ${users.map(row).join("")}
+      </div>
+    </div>`,
+    { tall: users.length > 6 },
+  );
+  $("#ownerSearch")?.addEventListener("input", (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    $$("#genericBody .owner-row").forEach((r) => (r.style.display = !q || r.dataset.search.includes(q) ? "" : "none"));
+  });
+}
 const resumeById = (id) => state.resumes.find((r) => r.id === id);
 const lastActivity = (j) => toDate(j.lastStatusChange) || toDate(j.createdAt) || toDate(j.date);
 const weeklyGoal = () => parseInt(store.get("jt_goal", "10"), 10) || 10;
@@ -626,6 +708,7 @@ function route() {
     else toast("That application wasn't found", { type: "error" });
     return;
   }
+  if (state.isAdmin && "owner" in params) setOwner(params.owner === "me" ? "__me" : params.owner, { silent: true });
   if (path === "jobs" && Object.keys(params).length) {
     state.filter = { ...freshFilter(), text: params.q || "", status: params.status || "All", missing: params.missing || "", priority: params.priority || "All" };
     $("#searchInput").value = state.filter.text;
@@ -702,7 +785,7 @@ function jobCard(j, { compact = false } = {}) {
           : ""
       }
       ${!compact && missingOf(j).length ? `<div class="flex flex-wrap gap-1 mt-2">${missingBadges(j)}</div>` : ""}
-      ${state.isAdmin && j.ownerEmail ? `<p class="text-[11px] text-accent truncate mt-0.5">${esc(j.ownerEmail)}</p>` : ""}
+      ${state.isAdmin && !state.owner && j.ownerEmail ? `<p class="text-[11px] text-accent truncate mt-0.5">${esc(j.ownerEmail)}</p>` : ""}
     </div>
     <div class="flex flex-col items-end gap-1.5 shrink-0">
       ${compact ? "" : statusPill(j.status)}
@@ -916,7 +999,7 @@ function renderJobs() {
   }
   const list = filteredJobs();
   $("#jobList").innerHTML = list.length
-    ? list.map((j) => jobCard(j)).join("") + `<p class="text-center text-xs text-muted py-4 md:col-span-2 xl:col-span-3">${list.length} of ${state.jobs.length} applications</p>`
+    ? list.map((j) => jobCard(j)).join("") + `<p class="text-center text-xs text-muted py-4 md:col-span-2 xl:col-span-3">${list.length} of ${state.jobs.length} applications${state.isAdmin && state.owner ? ` · ${esc(ownerLabel(state.owner))}` : ""}</p>`
     : `<div class="md:col-span-2 xl:col-span-3">${emptyBlock(
         "fa-magnifying-glass",
         state.jobs.length ? "No matches" : "No applications yet",
@@ -1495,7 +1578,19 @@ function renderDetail(id) {
             : "",
         )}
         ${info("fa-people-arrows", "Referral", esc(j.referral))}
-        ${state.isAdmin ? info("fa-user", "Owner", esc(j.ownerEmail)) : ""}
+        ${
+          state.isAdmin
+            ? info(
+                "fa-user",
+                "Owner",
+                `${esc(j.ownerEmail || "Unknown")}${
+                  state.owner !== ownerKey(j) && !(state.owner === "__me" && j.ownerId === state.user.uid)
+                    ? `<button class="block mt-1.5 pill bg-primary-500/10 text-accent !py-1.5" data-owner="${esc(j.ownerId === state.user.uid ? "__me" : ownerKey(j))}" data-close-detail><i class="fas fa-filter"></i>Show only this user</button>`
+                    : ""
+                }`,
+              )
+            : ""
+        }
       </div>
 
       ${
@@ -2049,6 +2144,8 @@ async function submitForm(e) {
         createdAt: backend.now(),
       });
       toast(`${company} added`);
+      if (state.isAdmin && state.owner && state.owner !== "__me" && state.owner !== state.user.email)
+        setTimeout(() => toast(`It's saved under your account — switch to “Me” to see it`, { type: "info", action: "Switch", onAction: () => setOwner("__me") }), 500);
     }
     const names = { recruiterEmail: "recruiter email", recruiterLinkedIn: "LinkedIn", jobLink: "job link", salary: "salary", locationText: "city" };
     if (Object.keys(filled).length) setTimeout(() => toast(`Filled ${Object.keys(filled).map((k) => names[k]).join(", ")} from notes`, { type: "info" }), 400);
@@ -2335,7 +2432,7 @@ async function importCSVPreview(file) {
   const { hasHeader, map } = mapColumns(rows[0]);
   if (!("company" in map) || !("position" in map)) return toast("Couldn't find Company and Role columns", { type: "error" });
   const get = (r, k) => (map[k] !== undefined ? String(r[map[k]] ?? "").trim() : "");
-  const existing = new Set(state.jobs.map((j) => dupKey(j.company, j.position, dateInput(toDate(j.date)))));
+  const existing = new Set(state.allJobs.filter((j) => j.ownerId === state.user.uid || backend.kind === "local").map((j) => dupKey(j.company, j.position, dateInput(toDate(j.date)))));
   const seen = new Set();
   const byName = new Map(state.resumes.map((r) => [r.name.trim().toLowerCase(), r]));
   const def = defaultResume();
@@ -2508,7 +2605,7 @@ function helpSheet() {
   openGeneric(
     `<div class="px-5 pt-2 pb-6">${sheetHeader("Shortcuts & AI agent links")}
       <p class="label">Keyboard</p>
-      <table class="mb-5">${row("n", "New application")}${row("/", "Search")}${row("s", "Select mode (on Applications)")}${row("g h / g j / g p / g i", "Go to Home / Jobs / Pipeline / Insights")}${row("?", "This help")}${row("Esc", "Close sheet")}</table>
+      <table class="mb-5">${row("n", "New application")}${row("/", "Search")}${row("s", "Select mode (on Applications)")}${row("g h / g j / g p / g i", "Go to Home / Jobs / Pipeline / Insights")}${state.isAdmin ? row("u", "Filter by user (admin)") : ""}${row("?", "This help")}${row("Esc", "Close sheet")}</table>
       <p class="label">Links that open the app at a specific screen or form (for Muse and other assistants)</p>
       <p class="text-sm text-muted mb-3">Give an AI agent these URLs to add or find applications. Details are in <a class="text-accent font-semibold" href="llms.txt" target="_blank">llms.txt</a>.</p>
       <div class="space-y-2 text-xs font-mono break-all">
@@ -2549,6 +2646,11 @@ document.addEventListener("click", async (e) => {
     if (!("action" in ds)) return;
   }
   if (ds.view) return setView(ds.view);
+  if ("owner" in ds && state.isAdmin) {
+    if ("closeDetail" in ds) closeSheet("detail");
+    else if (sheetStack.includes("generic")) closeSheet("generic");
+    return setOwner(ds.owner);
+  }
   if (ds.job) {
     if (state.select.on && t.closest("#jobList")) return toggleSelect(ds.job);
     return openDetail(ds.job);
@@ -2613,6 +2715,8 @@ document.addEventListener("click", async (e) => {
   switch (ds.action) {
     case "new-job":
       return openForm();
+    case "pick-owner":
+      return openOwnerSheet();
     case "edit":
       return openForm(ds.id);
     case "delete":
@@ -2808,6 +2912,9 @@ $("#csvImport").addEventListener("change", (e) => {
   if (f) importCSVPreview(f);
 });
 
+// Keep sticky toolbars below the header whatever its height (the admin user row adds height on mobile)
+new ResizeObserver(([e]) => document.documentElement.style.setProperty("--header-h", `${Math.round(e.target.getBoundingClientRect().height)}px`)).observe($("header.topbar"));
+
 let gPending = false;
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && sheetStack.length) return closeSheet(sheetStack[sheetStack.length - 1]);
@@ -2826,6 +2933,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "n") openForm();
   if (e.key === "?") helpSheet();
+  if (e.key === "u" && state.isAdmin) openOwnerSheet();
   if (e.key === "s" && state.view === "jobs") state.select.on ? exitSelect() : enterSelect();
 });
 window.addEventListener("beforeinstallprompt", (e) => {
@@ -2922,13 +3030,15 @@ function onUser(user) {
   state.unsubs.forEach((u) => u?.());
   state.unsubs = [];
   if (!user) {
-    Object.assign(state, { user: null, jobs: [], resumes: [], settings: {}, loaded: false });
+    Object.assign(state, { user: null, jobs: [], allJobs: [], resumes: [], settings: {}, loaded: false });
     $("#appShell").classList.add("hidden");
     $("#loginScreen").classList.remove("hidden");
     return;
   }
   state.user = user;
   state.isAdmin = !!backend.adminEmail && user.email === backend.adminEmail;
+  if (!state.isAdmin) state.owner = "";
+  updateOwnerBtn();
   $("#loginScreen").classList.add("hidden");
   $("#appShell").classList.remove("hidden");
   updateUserUI();
@@ -2940,7 +3050,8 @@ function onUser(user) {
       user,
       state.isAdmin,
       (jobs) => {
-        state.jobs = jobs;
+        state.allJobs = jobs;
+        applyOwnerScope();
         state.loaded = true;
         renderAll();
         if (first) {
