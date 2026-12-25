@@ -1,7 +1,7 @@
 // JobTrackr service worker — offline app shell.
 // Firebase/Firestore traffic is never cached here (Firestore has its own offline cache).
-const CACHE = "jobtrackr-v2";
-const SHELL = ["./", "./index.html", "./app.js", "./app.css", "./manifest.webmanifest", "./icons/icon.svg", "./icons/icon-192.png"];
+const CACHE = "jobtrackr-v3";
+const SHELL = ["./", "./index.html", "./app.js", "./parse.js", "./pdfviewer.js", "./app.css", "./manifest.webmanifest", "./icons/icon.svg", "./icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
