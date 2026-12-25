@@ -1,0 +1,16 @@
+rules_version = '2';
+// JobTrackr — each user can only read/write their own applications.
+// Replace ADMIN_EMAIL with the same value as CONFIG.adminEmail.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email == "ADMIN_EMAIL";
+    }
+    match /job_applications/{appId}/posts/{postId} {
+      allow read, update, delete: if request.auth != null
+        && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if request.auth != null
+        && request.resource.data.ownerId == request.auth.uid;
+    }
+  }
+}
