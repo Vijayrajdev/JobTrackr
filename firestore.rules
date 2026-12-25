@@ -1,16 +1,32 @@
 rules_version = '2';
-// JobTrackr — each user can only read/write their own applications.
+// JobTrackr — each user can only read/write their own data.
 // Replace ADMIN_EMAIL with the same value as CONFIG.adminEmail.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isAdmin() {
-      return request.auth != null && request.auth.token.email == "ADMIN_EMAIL";
-    }
-    match /job_applications/{appId}/posts/{postId} {
-      allow read, update, delete: if request.auth != null
-        && (resource.data.ownerId == request.auth.uid || isAdmin());
-      allow create: if request.auth != null
-        && (request.resource.data.ownerId == request.auth.uid || isAdmin());
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && request.auth.token.email == "ADMIN_EMAIL"; }
+    function ownsExisting() { return signedIn() && (resource.data.ownerId == request.auth.uid || isAdmin()); }
+    function ownsNew() { return signedIn() && (request.resource.data.ownerId == request.auth.uid || isAdmin()); }
+
+    match /job_applications/{appId} {
+      // Applications
+      match /posts/{postId} {
+        allow read, update, delete: if ownsExisting();
+        allow create: if ownsNew();
+      }
+      // Resume library: small metadata docs + the PDF bytes stored separately
+      match /resumes/{resumeId} {
+        allow read, delete: if ownsExisting();
+        allow create, update: if ownsNew();
+      }
+      match /resumeData/{resumeId} {
+        allow read, delete: if ownsExisting();
+        allow create, update: if ownsNew() && request.resource.data.data.size() < 1000000;
+      }
+      // Per-user settings (default resume, activity log)
+      match /users/{userId} {
+        allow read, write: if signedIn() && request.auth.uid == userId;
+      }
     }
   }
 }

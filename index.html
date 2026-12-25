@@ -14,6 +14,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="JobTrackr" />
     <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="help" href="llms.txt" type="text/plain" title="How AI agents can use JobTrackr" />
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icons/icon-192.png" />
 
@@ -22,7 +23,7 @@
       (function () {
         try {
           var mode = localStorage.getItem("jt_mode") || "system";
-          var palette = localStorage.getItem("jt_palette") || "indigo";
+          var palette = localStorage.getItem("jt_palette") || "southpaw";
           var dark =
             mode === "dark" ||
             (mode === "system" &&
@@ -174,6 +175,7 @@
         <header class="topbar sticky top-0 z-30 border-b border-line/60">
           <div class="h-14 md:h-16 px-4 md:px-8 flex items-center gap-2">
             <h1 id="viewTitle" class="text-lg md:text-xl font-extrabold tracking-tight flex-1 truncate">Home</h1>
+            <span id="offlinePill" class="hidden pill bg-slate-500/15 text-muted" role="status"><i class="fas fa-cloud-arrow-down"></i>Offline</span>
             <span id="modeBadge" class="hidden pill bg-amber-500/15 text-amber-700 dark:text-amber-300"><i class="fas fa-mobile-screen"></i>Local</span>
             <button class="icon-btn" data-action="open-search" aria-label="Search"><i class="fas fa-magnifying-glass"></i></button>
             <button class="icon-btn" data-action="open-alerts" aria-label="Reminders">
@@ -193,11 +195,18 @@
                   <i class="fas fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-muted text-sm"></i>
                   <input id="searchInput" type="search" class="field pl-10" placeholder="Search company, role, notes…" autocomplete="off" />
                 </div>
-                <button id="sortBtn" class="icon-btn border border-line bg-surface !rounded-xl shrink-0" aria-label="Sort and filter"><i class="fas fa-sliders"></i></button>
+                <button id="sortBtn" class="icon-btn border border-line bg-surface !rounded-xl shrink-0" aria-label="Sort and filter" title="Sort and filter"><i class="fas fa-sliders"></i></button>
+                <button id="selectBtn" class="icon-btn border border-line bg-surface !rounded-xl shrink-0" aria-label="Select applications" title="Select applications" aria-pressed="false"><i class="fas fa-list-check"></i></button>
               </div>
               <div id="statusChips" class="flex gap-2 overflow-x-auto no-scrollbar mt-3 -mx-4 px-4 md:mx-0 md:px-0 md:flex-wrap"></div>
             </div>
-            <div id="jobList" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3 mt-1"></div>
+            <div id="selectBar" class="hidden items-center gap-2 mb-3 text-sm overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0">
+              <span id="selCount" class="font-bold flex-1 whitespace-nowrap pr-2">0 selected</span>
+              <button class="chip" data-action="select-all">Select all</button>
+              <button class="chip" data-action="select-missing-resume">Missing resume</button>
+              <button class="chip" data-action="select-none">None</button>
+            </div>
+            <div id="jobList" class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 mt-1"></div>
           </section>
           <section id="view-board" class="view hidden"></section>
           <section id="view-insights" class="view hidden"></section>
@@ -215,6 +224,18 @@
         <button class="nav-item" data-view="board"><i class="fas fa-table-columns"></i>Pipeline</button>
         <button class="nav-item" data-view="insights"><i class="fas fa-chart-simple"></i>Insights</button>
       </nav>
+    </div>
+
+    <!-- Bulk action bar (selection mode) -->
+    <div id="bulkBar" class="bulk-bar hidden fixed inset-x-0 z-[45] px-3">
+      <div class="max-w-2xl mx-auto card shadow-2xl p-2 flex gap-1 overflow-x-auto no-scrollbar" role="toolbar" aria-label="Bulk actions">
+        <button class="btn btn-ghost !min-h-[2.5rem] !px-3 shrink-0 text-xs" data-bulk="resume"><i class="fas fa-file-pdf"></i>Attach resume</button>
+        <button class="btn btn-ghost !min-h-[2.5rem] !px-3 shrink-0 text-xs" data-bulk="status"><i class="fas fa-flag"></i>Status</button>
+        <button class="btn btn-ghost !min-h-[2.5rem] !px-3 shrink-0 text-xs" data-bulk="priority"><i class="fas fa-fire"></i>Priority</button>
+        <button class="btn btn-ghost !min-h-[2.5rem] !px-3 shrink-0 text-xs" data-bulk="worktype"><i class="fas fa-location-dot"></i>Work type</button>
+        <button class="btn btn-ghost !min-h-[2.5rem] !px-3 shrink-0 text-xs" data-bulk="export"><i class="fas fa-file-export"></i>Export</button>
+        <button class="btn btn-ghost !min-h-[2.5rem] !px-3 shrink-0 text-xs" data-action="exit-select" aria-label="Exit selection"><i class="fas fa-xmark"></i>Done</button>
+      </div>
     </div>
 
     <!-- Toasts -->
@@ -257,7 +278,7 @@
 
           <div>
             <span class="label">Status</span>
-            <div id="f-status-chips" class="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5 md:mx-0 md:px-0 md:flex-wrap"></div>
+            <div id="f-status-chips" role="radiogroup" aria-label="Status" class="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5 md:mx-0 md:px-0 md:flex-wrap"></div>
           </div>
 
           <div class="grid grid-cols-2 gap-4">
@@ -326,7 +347,11 @@
                 <label class="label" for="f-recruiterEmail">Recruiter email</label>
                 <input id="f-recruiterEmail" type="email" inputmode="email" class="field" placeholder="hr@company.com" />
               </div>
-              <div class="md:col-span-2">
+              <div>
+                <label class="label" for="f-recruiterLinkedIn">Recruiter LinkedIn</label>
+                <input id="f-recruiterLinkedIn" type="url" inputmode="url" class="field" placeholder="https://linkedin.com/in/…" />
+              </div>
+              <div>
                 <label class="label" for="f-referral">Referral</label>
                 <input id="f-referral" class="field" placeholder="Name or contact" />
               </div>
@@ -335,10 +360,20 @@
 
           <details class="group card !rounded-2xl" id="scheduleDetails">
             <summary class="list-none cursor-pointer px-4 py-3.5 flex items-center gap-3 font-bold text-sm">
-              <i class="fas fa-calendar-check text-accent w-5 text-center"></i>Interview &amp; reminders
+              <i class="fas fa-calendar-check text-accent w-5 text-center"></i>Next step, interview &amp; reminders
               <i class="fas fa-chevron-down ml-auto text-muted text-xs transition-transform group-open:rotate-180"></i>
             </summary>
             <div class="px-4 pb-4 grid gap-4">
+              <div class="grid grid-cols-2 gap-4">
+                <div>
+                  <label class="label" for="f-nextStep">Next step</label>
+                  <input id="f-nextStep" class="field" placeholder="Send portfolio" />
+                </div>
+                <div>
+                  <label class="label" for="f-nextStepDate">Due</label>
+                  <input id="f-nextStepDate" type="date" class="field" />
+                </div>
+              </div>
               <div>
                 <label class="label" for="f-interview">Next interview</label>
                 <input id="f-interview" type="datetime-local" class="field" />
@@ -367,16 +402,13 @@
           </div>
 
           <div>
-            <span class="label">Resume (PDF, max 700 KB)</span>
-            <label class="flex items-center gap-3 p-4 rounded-2xl border-2 border-dashed border-line cursor-pointer active:bg-surface2">
-              <div class="w-11 h-11 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center"><i class="fas fa-file-pdf"></i></div>
-              <div class="flex-1 min-w-0">
-                <p id="f-resumeName" class="text-sm font-bold truncate">Attach a resume</p>
-                <p class="text-xs text-muted">Tap to choose a file</p>
-              </div>
-              <button type="button" id="f-resumeClear" class="hidden icon-btn" aria-label="Remove resume"><i class="fas fa-xmark"></i></button>
-              <input id="f-resume" type="file" accept="application/pdf,.pdf" class="hidden" />
-            </label>
+            <label class="label" for="f-resumeSel">Resume</label>
+            <div class="flex gap-2">
+              <select id="f-resumeSel" class="field flex-1"></select>
+              <button type="button" id="f-resumePreview" class="icon-btn border border-line !rounded-xl shrink-0" aria-label="Preview selected resume" title="Preview resume"><i class="fas fa-eye"></i></button>
+            </div>
+            <p id="f-resumeHint" class="text-xs text-muted mt-1">PDF, max 700 KB. Uploads are saved to your resume library.</p>
+            <input id="f-resume" type="file" accept="application/pdf,.pdf" class="hidden" aria-label="Upload resume PDF" />
           </div>
           <div class="h-4"></div>
         </form>
@@ -392,7 +424,28 @@
       </div>
     </div>
 
-    <input type="file" id="csvImport" accept=".csv,text/csv" class="hidden" />
+    <!-- PDF preview -->
+    <div id="sheet-pdf" class="sheet-root hidden">
+      <div class="sheet-backdrop" data-close></div>
+      <div class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="pdfTitle">
+        <div class="sheet-handle"></div>
+        <div class="px-3 pt-1 pb-2 flex items-center gap-1 border-b border-line">
+          <button class="icon-btn" data-close aria-label="Close preview"><i class="fas fa-xmark text-lg"></i></button>
+          <div class="flex-1 min-w-0 px-1">
+            <h2 id="pdfTitle" class="font-bold text-sm truncate">Resume</h2>
+            <p id="pdfStatus" class="text-xs text-muted" aria-live="polite">Loading…</p>
+          </div>
+          <button class="icon-btn" data-action="pdf-zoom-out" aria-label="Zoom out" title="Zoom out"><i class="fas fa-magnifying-glass-minus"></i></button>
+          <button class="icon-btn" data-action="pdf-zoom-in" aria-label="Zoom in" title="Zoom in"><i class="fas fa-magnifying-glass-plus"></i></button>
+          <button class="icon-btn" data-action="pdf-open" aria-label="Open in new tab" title="Open in new tab"><i class="fas fa-up-right-from-square"></i></button>
+          <button class="icon-btn" data-action="pdf-download" aria-label="Download resume" title="Download"><i class="fas fa-download"></i></button>
+        </div>
+        <div id="pdfPages" class="pdf-pages sheet-body flex-1 overflow-auto p-3 bg-surface2"></div>
+      </div>
+    </div>
+
+    <input type="file" id="csvImport" accept=".csv,text/csv" class="hidden" aria-label="Import CSV file" />
+    <input type="file" id="defaultResumeInput" accept="application/pdf,.pdf" class="hidden" aria-label="Upload default resume" />
 
     <script src="config.js" onerror="window.CONFIG = window.CONFIG || null"></script>
     <script type="module" src="app.js"></script>

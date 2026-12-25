@@ -1,0 +1,41 @@
+# JobTrackr
+
+> A personal job-application tracker (installable web app). This file explains how AI agents and assistants such as Meta's Muse can use it on the owner's behalf.
+
+The app is a single page. All navigation uses the URL hash, so an agent can open any screen or a prefilled form directly. The user must already be logged in; login is a normal email + password form (fields labelled "Email" and "Password", button "Log in"), or "Continue with Google".
+
+## Screens
+- `#home`: dashboard (weekly goal, missing-field counts, reminders, upcoming interviews)
+- `#jobs`: list of applications, with search, filters and bulk selection
+- `#board`: pipeline grouped by status
+- `#insights`: charts
+- `#settings`: themes, resume library, import/export, backup, undo, activity log
+
+## Add an application (prefilled form)
+Open `#new?` followed by any of these query parameters (URL-encoded), then press **Save** (top right of the form):
+`company`, `role`, `link`, `status` (Wishlist|Applied|Screening|Assessment|Interview|Negotiation|Offer|Rejected|Withdrawn|Ghosted), `priority` (High|Medium|Low), `salary`, `city`, `worktype` (Remote|Hybrid|On-site), `source`, `recruiter`, `email`, `linkedin`, `referral`, `next`, `due` (YYYY-MM-DD), `interview` (YYYY-MM-DDTHH:mm), `notes`.
+
+Example:
+`#new?company=Acme&role=Senior%20Data%20Engineer&link=https%3A%2F%2Fwww.linkedin.com%2Fjobs%2Fview%2F123&salary=24%20LPA&city=Bengaluru&worktype=Hybrid&status=Applied`
+
+The default resume is attached to new applications automatically. Recruiter email, salary, city and job links written in `notes` are copied into their own fields on save.
+
+## Find applications
+`#jobs?q=<text>&status=<Status>&priority=<High|Medium|Low>&missing=<resume|link|salary|recruiter>`
+
+## Open one application
+`#job/<id>`. In the detail view:
+- Status chips (radio buttons labelled with each status) change the status immediately.
+- "Log an update…" adds a dated note.
+- Edit (pencil), Duplicate, Delete (can be undone from the toast for 6 seconds).
+
+## Bulk changes
+On `#jobs`, press "Select applications" (or key `s`), tick cards (each is a checkbox), then use the toolbar: Attach resume, Status, Priority, Work type, Export. Every bulk change asks for confirmation with the exact count, can download a backup, and can be undone from Settings → Data → Undo. All bulk changes are recorded in Settings → Activity log.
+
+## Import
+Settings → Data → Import CSV. Recognised headers: Company, Role, Status, Priority, Date applied, Location, Work type, Salary, Job link, Source, Recruiter name, Recruiter email, Recruiter LinkedIn, Referral, Next step, Next step date, Notes, Resume file name. A preview shows rows that are ready, duplicates (same Company + Role + Date) and errors before anything is saved.
+
+## Etiquette for agents
+- Don't delete applications or resumes unless the user explicitly asks.
+- Prefer the prefilled-form link over typing into fields one by one.
+- After saving, a toast confirms "<Company> added".
